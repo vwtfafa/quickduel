@@ -1,0 +1,19 @@
+anfrage-sekunden: 30
+countdown-sekunden: 5
+max-duell-sekunden: 300
+# Items als MATERIAL oder MATERIAL:Anzahl
+kits:
+  sword:
+    icon: IRON_SWORD
+    ruestung: [IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS]
+    offhand: SHIELD
+    items: [IRON_SWORD, "GOLDEN_APPLE:3", "COOKED_BEEF:16"]
+  bow:
+    icon: BOW
+    ruestung: [LEATHER_HELMET, LEATHER_CHESTPLATE, LEATHER_LEGGINGS, LEATHER_BOOTS]
+    items: [BOW, STONE_SWORD, "ARROW:32", "COOKED_BEEF:16"]
+  axe:
+    icon: DIAMOND_AXE
+    ruestung: [DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS]
+    offhand: SHIELD
+    items: [DIAMOND_AXE, CROSSBOW, "ARROW:8", "COOKED_BEEF:16"]

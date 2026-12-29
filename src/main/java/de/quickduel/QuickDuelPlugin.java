@@ -1,0 +1,141 @@
+package de.quickduel;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.*;
+import java.util.stream.Stream;
+
+public final class QuickDuelPlugin extends JavaPlugin implements Listener {
+    private DuelManager duels;
+
+    /** Kit-Auswahlmenü */
+    private static final class Menu implements InventoryHolder {
+        final UUID target;
+        final Map<Integer, String> kits = new HashMap<>();
+        Inventory inventory;
+        Menu(UUID target) { this.target = target; }
+        @Override public Inventory getInventory() { return inventory; }
+    }
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        duels = new DuelManager(this);
+        getServer().getPluginManager().registerEvents(new DuelListener(this, duels), this);
+        getServer().getPluginManager().registerEvents(this, this);
+    }
+
+    @Override
+    public void onDisable() {
+        if (duels != null) duels.shutdown();
+    }
+
+    private Set<String> kits() {
+        ConfigurationSection s = getConfig().getConfigurationSection("kits");
+        return s == null ? Set.of() : s.getKeys(false);
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("Nur für Spieler.");
+            return true;
+        }
+        if (args.length == 0) return false;
+        switch (args[0].toLowerCase()) {
+            case "accept" -> duels.accept(p);
+            case "deny" -> duels.deny(p);
+            case "stats" -> duels.showStats(p);
+            case "leave" -> {
+                DuelManager.Duel d = duels.duel(p);
+                if (d != null) duels.end(d, d.other(p));
+            }
+            case "reload" -> {
+                if (p.hasPermission("quickduel.admin")) {
+                    reloadConfig();
+                    DuelManager.msg(p, "Config neu geladen.", NamedTextColor.GREEN);
+                }
+            }
+            default -> {
+                Player target = Bukkit.getPlayerExact(args[0]);
+                if (target == null || !p.canSee(target)) {
+                    DuelManager.msg(p, "Spieler nicht online.", NamedTextColor.RED);
+                } else if (args.length < 2) {
+                    openMenu(p, target);
+                } else if (!kits().contains(args[1].toLowerCase())) {
+                    DuelManager.msg(p, "Kits: " + String.join(", ", kits()), NamedTextColor.RED);
+                } else {
+                    duels.request(p, target, args[1].toLowerCase());
+                }
+            }
+        }
+        return true;
+    }
+
+    private void openMenu(Player p, Player target) {
+        if (duels.duel(p) != null) return;
+        Menu menu = new Menu(target.getUniqueId());
+        menu.inventory = Bukkit.createInventory(menu, 27, Component.text("Kit wählen"));
+        int slot = 0;
+        for (String kit : kits()) {
+            if (slot >= 27) break;
+            Material icon = Material.matchMaterial(getConfig().getString("kits." + kit + ".icon", "CHEST"));
+            ItemStack stack = new ItemStack(icon == null ? Material.CHEST : icon);
+            ItemMeta meta = stack.getItemMeta();
+            meta.displayName(Component.text(kit, NamedTextColor.GOLD));
+            stack.setItemMeta(meta);
+            menu.kits.put(slot, kit);
+            menu.inventory.setItem(slot++, stack);
+        }
+        p.openInventory(menu.inventory);
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent e) {
+        if (!(e.getView().getTopInventory().getHolder() instanceof Menu menu)) return;
+        e.setCancelled(true);
+        String kit = e.getRawSlot() < 27 ? menu.kits.get(e.getRawSlot()) : null;
+        if (kit == null || !(e.getWhoClicked() instanceof Player p)) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            p.closeInventory();
+            Player target = Bukkit.getPlayer(menu.target);
+            if (target != null) duels.request(p, target, kit);
+        });
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent e) {
+        if (e.getView().getTopInventory().getHolder() instanceof Menu) e.setCancelled(true);
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        Stream<String> options = Stream.empty();
+        if (args.length == 1) {
+            options = Stream.concat(Stream.of("accept", "deny", "leave", "stats"),
+                    Bukkit.getOnlinePlayers().stream()
+                            .filter(o -> !(sender instanceof Player p) || p.canSee(o))
+                            .map(Player::getName));
+        } else if (args.length == 2) {
+            options = kits().stream();
+        }
+        String start = args[args.length - 1].toLowerCase();
+        return options.filter(o -> o.toLowerCase().startsWith(start)).toList();
+    }
+}

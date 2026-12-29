@@ -1,0 +1,234 @@
+package de.quickduel;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import net.kyori.adventure.bossbar.BossBar;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+final class DuelManager {
+    static final class Duel {
+        final Player a, b;
+        final BossBar bar = BossBar.bossBar(Component.text("Duell"), 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+        boolean fighting, over;
+        Player winner;
+        BukkitTask task;
+        final Set<Projectile> projectiles = new HashSet<>();
+
+        Duel(Player a, Player b) {
+            this.a = a;
+            this.b = b;
+        }
+
+        Player other(Player p) { return p.equals(a) ? b : a; }
+    }
+
+    private record Request(UUID from, String kit, long expires) {}
+
+    private final QuickDuelPlugin plugin;
+    private final Map<UUID, Duel> duels = new HashMap<>();
+    private final Map<UUID, Request> requests = new HashMap<>(); // Schlüssel: Herausgeforderter
+
+    DuelManager(QuickDuelPlugin plugin) { this.plugin = plugin; }
+
+    Duel duel(Player p) { return duels.get(p.getUniqueId()); }
+
+    static void msg(Player p, String text, NamedTextColor color) {
+        p.sendMessage(Component.text("[Duell] " + text, color));
+    }
+
+    void request(Player from, Player to, String kit) {
+        if (from.equals(to)) { msg(from, "Du kannst dich nicht selbst herausfordern.", NamedTextColor.RED); return; }
+        if (duel(from) != null || duel(to) != null) { msg(from, "Einer von euch ist schon im Duell.", NamedTextColor.RED); return; }
+        Request old = requests.get(to.getUniqueId());
+        if (old != null && old.expires() > System.currentTimeMillis()) {
+            msg(from, to.getName() + " hat schon eine offene Anfrage.", NamedTextColor.RED);
+            return;
+        }
+        long seconds = plugin.getConfig().getLong("anfrage-sekunden", 30);
+        requests.put(to.getUniqueId(), new Request(from.getUniqueId(), kit, System.currentTimeMillis() + seconds * 1000));
+        msg(from, "Anfrage an " + to.getName() + " gesendet (" + kit + ").", NamedTextColor.GREEN);
+        msg(to, from.getName() + " fordert dich heraus! Kit: " + kit, NamedTextColor.GOLD);
+        to.sendMessage(Component.text("[ANNEHMEN]", NamedTextColor.GREEN)
+                .clickEvent(ClickEvent.runCommand("/quickduel accept"))
+                .append(Component.text("   "))
+                .append(Component.text("[ABLEHNEN]", NamedTextColor.RED)
+                        .clickEvent(ClickEvent.runCommand("/quickduel deny"))));
+    }
+
+    void deny(Player p) {
+        Request r = requests.remove(p.getUniqueId());
+        if (r == null) { msg(p, "Keine offene Anfrage.", NamedTextColor.RED); return; }
+        Player from = Bukkit.getPlayer(r.from());
+        if (from != null) msg(from, p.getName() + " hat abgelehnt.", NamedTextColor.RED);
+        msg(p, "Abgelehnt.", NamedTextColor.GRAY);
+    }
+
+    void accept(Player p) {
+        Request r = requests.remove(p.getUniqueId());
+        if (r == null || r.expires() < System.currentTimeMillis()) { msg(p, "Keine gültige Anfrage.", NamedTextColor.RED); return; }
+        Player from = Bukkit.getPlayer(r.from());
+        if (from == null || from.isDead() || p.isDead() || duel(from) != null || duel(p) != null) {
+            msg(p, "Das Duell kann gerade nicht starten.", NamedTextColor.RED);
+            return;
+        }
+        ConfigurationSection kit = plugin.getConfig().getConfigurationSection("kits." + r.kit());
+        if (kit == null) { msg(p, "Das Kit gibt es nicht mehr.", NamedTextColor.RED); return; }
+
+        from.closeInventory();
+        p.closeInventory();
+        try {
+            Snapshot.save(plugin, from);
+            Snapshot.save(plugin, p);
+        } catch (IOException e) {
+            plugin.getLogger().severe(e.getMessage());
+            // Noch wurde nichts verändert, evtl. angelegte Snapshots werden zurückgespielt
+            Snapshot.restore(plugin, from);
+            Snapshot.restore(plugin, p);
+            msg(p, "Inventar konnte nicht gesichert werden.", NamedTextColor.RED);
+            return;
+        }
+
+        Duel d = new Duel(from, p);
+        duels.put(from.getUniqueId(), d);
+        duels.put(p.getUniqueId(), d);
+        prepare(from, kit);
+        prepare(p, kit);
+        start(d);
+    }
+
+    private void prepare(Player p, ConfigurationSection kit) {
+        p.leaveVehicle();
+        p.setGameMode(GameMode.SURVIVAL);
+        p.setAllowFlight(false);
+        p.clearActivePotionEffects();
+        p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue());
+        p.setFoodLevel(20);
+        p.setSaturation(10);
+        p.setFireTicks(0);
+        PlayerInventory inv = p.getInventory();
+        inv.clear();
+        for (String entry : kit.getStringList("items")) inv.addItem(item(entry));
+        List<String> armor = kit.getStringList("ruestung"); // Helm, Brust, Hose, Schuhe
+        if (armor.size() == 4) {
+            inv.setHelmet(item(armor.get(0)));
+            inv.setChestplate(item(armor.get(1)));
+            inv.setLeggings(item(armor.get(2)));
+            inv.setBoots(item(armor.get(3)));
+        }
+        String off = kit.getString("offhand");
+        if (off != null) inv.setItemInOffHand(item(off));
+        inv.setHeldItemSlot(0);
+    }
+
+    private ItemStack item(String entry) {
+        String[] parts = entry.split(":");
+        Material m = Material.matchMaterial(parts[0]);
+        if (m == null) {
+            plugin.getLogger().warning("Unbekanntes Item in config.yml: " + entry);
+            return new ItemStack(Material.STICK);
+        }
+        return new ItemStack(m, parts.length > 1 ? Integer.parseInt(parts[1]) : 1);
+    }
+
+    private void start(Duel d) {
+        int countdown = plugin.getConfig().getInt("countdown-sekunden", 5);
+        int max = plugin.getConfig().getInt("max-duell-sekunden", 300);
+        int[] time = {0};
+        d.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (time[0] < countdown) {
+                title(d, String.valueOf(countdown - time[0]));
+            } else if (time[0] == countdown) {
+                d.fighting = true;
+                title(d, "KÄMPFT!");
+                d.a.showBossBar(d.bar);
+                d.b.showBossBar(d.bar);
+            } else if (time[0] >= countdown + max) {
+                end(d, null);
+                return;
+            }
+            if (time[0] >= countdown) {
+                int left = countdown + max - time[0];
+                d.bar.name(Component.text(String.format("%s vs %s  |  %d:%02d",
+                        d.a.getName(), d.b.getName(), left / 60, left % 60)));
+                d.bar.progress(Math.max(0f, Math.min(1f, (float) left / max)));
+            }
+            time[0]++;
+        }, 0L, 20L);
+    }
+
+    private void title(Duel d, String text) {
+        for (Player p : List.of(d.a, d.b)) {
+            p.showTitle(Title.title(Component.text(text, NamedTextColor.GOLD), Component.empty()));
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1f);
+        }
+    }
+
+    /** Beendet das Duell im nächsten Tick (sicher aus Events heraus). */
+    void finishLater(Duel d, Player winner) {
+        if (d.over) return;
+        d.over = true;
+        d.winner = winner;
+        Bukkit.getScheduler().runTask(plugin, () -> end(d, winner));
+    }
+
+    void end(Duel d, Player winner) {
+        if (duels.remove(d.a.getUniqueId(), d) == false) return; // schon beendet
+        duels.remove(d.b.getUniqueId());
+        d.over = true;
+        d.task.cancel();
+        d.projectiles.forEach(Projectile::remove);
+        for (Player p : List.of(d.a, d.b)) {
+            p.hideBossBar(d.bar);
+            if (!p.isDead()) Snapshot.restore(plugin, p); // Tote: erst beim Respawn
+            String result = winner == null ? "UNENTSCHIEDEN" : p.equals(winner) ? "SIEG!" : "NIEDERLAGE";
+            p.showTitle(Title.title(
+                    Component.text(result, p.equals(winner) ? NamedTextColor.GREEN : NamedTextColor.RED),
+                    Component.text(winner == null ? "Zeit abgelaufen oder abgebrochen" : winner.getName() + " hat gewonnen")));
+            msg(p, winner == null ? "Unentschieden / abgebrochen." : winner.getName() + " hat gewonnen!", NamedTextColor.GOLD);
+        }
+        if (winner != null) addStats(winner, d.other(winner));
+    }
+
+    void quit(Player p) {
+        requests.remove(p.getUniqueId());
+        requests.values().removeIf(r -> r.from().equals(p.getUniqueId()));
+        Duel d = duel(p);
+        if (d != null) end(d, d.over ? d.winner : d.other(p));
+    }
+
+    void shutdown() {
+        new HashSet<>(duels.values()).forEach(d -> end(d, d.winner));
+    }
+
+    private void addStats(Player winner, Player loser) {
+        File f = new File(plugin.getDataFolder(), "stats.yml");
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
+        String w = winner.getUniqueId() + ".siege", l = loser.getUniqueId() + ".niederlagen";
+        y.set(w, y.getInt(w) + 1);
+        y.set(l, y.getInt(l) + 1);
+        try { y.save(f); } catch (IOException e) { plugin.getLogger().warning(e.getMessage()); }
+    }
+
+    void showStats(Player p) {
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), "stats.yml"));
+        msg(p, "Siege: " + y.getInt(p.getUniqueId() + ".siege")
+                + " | Niederlagen: " + y.getInt(p.getUniqueId() + ".niederlagen"), NamedTextColor.AQUA);
+    }
+}
