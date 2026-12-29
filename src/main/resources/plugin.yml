@@ -1,12 +1,12 @@
 name: QuickDuel
-version: 1.0.0
+version: 1.1.0
 main: de.quickduel.QuickDuelPlugin
 api-version: '26.4'
 commands:
   quickduel:
     description: Fordere Spieler zu einem Duell heraus
     aliases: [qd, quckduel]
-    usage: /quickduel <Spieler> [Kit]
+    usage: /quickduel <Spieler> [Kit] | accept | deny | leave | stats | top
 permissions:
   quickduel.admin:
     default: op

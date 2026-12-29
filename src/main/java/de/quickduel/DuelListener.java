@@ -43,6 +43,10 @@ final class DuelListener implements Listener {
             return;
         }
         DuelManager.Duel d = duels.duel(victim);
+        if (d == null && e.getCause() == EntityDamageEvent.DamageCause.FALL && duels.isFallSafe(victim)) {
+            e.setCancelled(true);
+            return;
+        }
         // Treffer zwischen den Gegnern auch in geschützten Gebieten erlauben
         if (d != null && d.fighting && !d.over && source instanceof Player a && a.equals(d.other(victim))) {
             e.setCancelled(false);

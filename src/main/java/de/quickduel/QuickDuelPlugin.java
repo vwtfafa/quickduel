@@ -36,6 +36,7 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        addNewKits();
         duels = new DuelManager(this);
         getServer().getPluginManager().registerEvents(new DuelListener(this, duels), this);
         getServer().getPluginManager().registerEvents(this, this);
@@ -44,6 +45,20 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         if (duels != null) duels.shutdown();
+    }
+
+    /** Ergänzt nach einem Update einmalig neue Standard-Kits, vorhandene Kits bleiben unverändert. */
+    private void addNewKits() {
+        if (getConfig().isSet("config-version") || getConfig().getDefaults() == null) return;
+        ConfigurationSection defaults = getConfig().getDefaults().getConfigurationSection("kits");
+        if (defaults == null) return;
+        for (String kit : defaults.getKeys(false)) {
+            if (getConfig().isSet("kits." + kit)) continue;
+            defaults.getConfigurationSection(kit).getValues(false)
+                    .forEach((key, value) -> getConfig().set("kits." + kit + "." + key, value));
+        }
+        getConfig().set("config-version", 2);
+        saveConfig();
     }
 
     private Set<String> kits() {
@@ -62,6 +77,7 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
             case "accept" -> duels.accept(p);
             case "deny" -> duels.deny(p);
             case "stats" -> duels.showStats(p);
+            case "top" -> duels.showTop(p);
             case "leave" -> {
                 DuelManager.Duel d = duels.duel(p);
                 if (d != null) duels.end(d, d.other(p));
@@ -98,7 +114,7 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
             Material icon = Material.matchMaterial(getConfig().getString("kits." + kit + ".icon", "CHEST"));
             ItemStack stack = new ItemStack(icon == null ? Material.CHEST : icon);
             ItemMeta meta = stack.getItemMeta();
-            meta.displayName(Component.text(kit, NamedTextColor.GOLD));
+            meta.displayName(Component.text(getConfig().getString("kits." + kit + ".name", kit), NamedTextColor.GOLD));
             stack.setItemMeta(meta);
             menu.kits.put(slot, kit);
             menu.inventory.setItem(slot++, stack);
@@ -128,7 +144,7 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         Stream<String> options = Stream.empty();
         if (args.length == 1) {
-            options = Stream.concat(Stream.of("accept", "deny", "leave", "stats"),
+            options = Stream.concat(Stream.of("accept", "deny", "leave", "stats", "top"),
                     Bukkit.getOnlinePlayers().stream()
                             .filter(o -> !(sender instanceof Player p) || p.canSee(o))
                             .map(Player::getName));

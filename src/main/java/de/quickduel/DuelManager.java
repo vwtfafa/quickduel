@@ -1,5 +1,7 @@
 package de.quickduel;
 
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -8,6 +10,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
+import org.bukkit.util.Vector;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.ConfigurationSection;
@@ -43,11 +50,16 @@ final class DuelManager {
 
     private final QuickDuelPlugin plugin;
     private final Map<UUID, Duel> duels = new HashMap<>();
+    private final Map<UUID, Long> fallSafe = new HashMap<>(); // nach Duellende kurz ohne Fallschaden
     private final Map<UUID, Request> requests = new HashMap<>(); // Schlüssel: Herausgeforderter
 
     DuelManager(QuickDuelPlugin plugin) { this.plugin = plugin; }
 
     Duel duel(Player p) { return duels.get(p.getUniqueId()); }
+
+    boolean isFallSafe(Player p) {
+        return fallSafe.getOrDefault(p.getUniqueId(), 0L) > System.currentTimeMillis();
+    }
 
     static void msg(Player p, String text, NamedTextColor color) {
         p.sendMessage(Component.text("[Duell] " + text, color));
@@ -137,14 +149,45 @@ final class DuelManager {
         inv.setHeldItemSlot(0);
     }
 
+    /** Format: MATERIAL[:Anzahl] [verzauberung=stufe ...] [potion=typ] */
     private ItemStack item(String entry) {
-        String[] parts = entry.split(":");
-        Material m = Material.matchMaterial(parts[0]);
+        String[] tokens = entry.trim().split("\\s+");
+        String[] head = tokens[0].split(":");
+        Material m = Material.matchMaterial(head[0]);
         if (m == null) {
             plugin.getLogger().warning("Unbekanntes Item in config.yml: " + entry);
             return new ItemStack(Material.STICK);
         }
-        return new ItemStack(m, parts.length > 1 ? Integer.parseInt(parts[1]) : 1);
+        int amount = 1;
+        if (head.length > 1) {
+            try {
+                amount = Integer.parseInt(head[1]);
+            } catch (NumberFormatException e) {
+                plugin.getLogger().warning("Ungültige Anzahl in config.yml: " + entry);
+            }
+        }
+        ItemStack stack = new ItemStack(m, amount);
+        for (int i = 1; i < tokens.length; i++) apply(stack, tokens[i].toLowerCase(Locale.ROOT), entry);
+        return stack;
+    }
+
+    private void apply(ItemStack stack, String token, String entry) {
+        String[] kv = token.split("=");
+        try {
+            if (kv.length != 2) throw new IllegalArgumentException();
+            if (kv[0].equals("potion")) {
+                if (!(stack.getItemMeta() instanceof PotionMeta meta)) throw new IllegalArgumentException();
+                meta.setBasePotionType(PotionType.valueOf(kv[1].toUpperCase(Locale.ROOT)));
+                stack.setItemMeta(meta);
+                return;
+            }
+            Enchantment enchantment = RegistryAccess.registryAccess()
+                    .getRegistry(RegistryKey.ENCHANTMENT).get(NamespacedKey.minecraft(kv[0]));
+            if (enchantment == null) throw new IllegalArgumentException();
+            stack.addUnsafeEnchantment(enchantment, Integer.parseInt(kv[1]));
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().warning("Ungültige Angabe '" + token + "' in config.yml: " + entry);
+        }
     }
 
     private void start(Duel d) {
@@ -196,7 +239,12 @@ final class DuelManager {
         d.projectiles.forEach(Projectile::remove);
         for (Player p : List.of(d.a, d.b)) {
             p.hideBossBar(d.bar);
-            if (!p.isDead()) Snapshot.restore(plugin, p); // Tote: erst beim Respawn
+            if (!p.isDead()) {
+                Snapshot.restore(plugin, p); // Tote: erst beim Respawn
+                // Windladungen/Perlen: niemand soll mit echtem Inventar zu Tode stürzen
+                p.setVelocity(new Vector());
+                fallSafe.put(p.getUniqueId(), System.currentTimeMillis() + 10_000);
+            }
             String result = winner == null ? "UNENTSCHIEDEN" : p.equals(winner) ? "SIEG!" : "NIEDERLAGE";
             p.showTitle(Title.title(
                     Component.text(result, p.equals(winner) ? NamedTextColor.GREEN : NamedTextColor.RED),
@@ -224,6 +272,23 @@ final class DuelManager {
         y.set(w, y.getInt(w) + 1);
         y.set(l, y.getInt(l) + 1);
         try { y.save(f); } catch (IOException e) { plugin.getLogger().warning(e.getMessage()); }
+    }
+
+    void showTop(Player p) {
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), "stats.yml"));
+        List<String> top = y.getKeys(false).stream()
+                .filter(id -> y.getInt(id + ".siege") > 0)
+                .sorted(Comparator.comparingInt((String id) -> y.getInt(id + ".siege")).reversed())
+                .limit(10)
+                .toList();
+        if (top.isEmpty()) { msg(p, "Noch keine Siege.", NamedTextColor.GRAY); return; }
+        msg(p, "Bestenliste:", NamedTextColor.GOLD);
+        int place = 1;
+        for (String id : top) {
+            String name = Bukkit.getOfflinePlayer(UUID.fromString(id)).getName();
+            msg(p, place++ + ". " + (name == null ? "Unbekannt" : name) + " – "
+                    + y.getInt(id + ".siege") + " Siege", NamedTextColor.AQUA);
+        }
     }
 
     void showStats(Player p) {

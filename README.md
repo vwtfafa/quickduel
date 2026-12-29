@@ -1,11 +1,12 @@
 # QuickDuel
 
 **Short description (mod):**  
-QuickDuel is a Bukkit/Paper Minecraft plugin that lets players duel with customizable kits (e.g., sword, bow, axe). Players challenge each other via `/quickduel <player> [kit]`, accept or deny the duel, and fight with predefined armor and items. The plugin manages duel states, statistics (wins/losses), and ensures fair player interactions.
+QuickDuel is a Bukkit/Paper Minecraft plugin that lets players duel with customizable kits (Sword, Axe, Bow, Mace PvP, NethPot, DiaPot, SMP, Netherite OP). Players challenge each other via `/quickduel <player> [kit]`, accept or deny the duel, and fight with predefined armor and items. The plugin manages duel states, statistics (wins/losses), and ensures fair player interactions.
 
 ## Features
 
-- **Kits**: Sword, bow, axe (customizable items & armor)
+- **Kits**: Sword, Axe, Bow, Mace PvP, NethPot, DiaPot, SMP, Netherite OP (items, armor, enchantments and potions are configurable)
+- **Leaderboard**: `/qd top`
 - **Command**: `/quickduel <player> [kit]` (or aliases `qd`, `quckduel`)
 - **Duel mode**: 5-second countdown → 5-minute fight → result (win/loss/draw)
 - **Statistics**: Wins and losses stored in `stats.yml`

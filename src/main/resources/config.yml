@@ -1,19 +1,107 @@
+config-version: 2
 anfrage-sekunden: 30
 countdown-sekunden: 5
 max-duell-sekunden: 300
-# Items als MATERIAL oder MATERIAL:Anzahl
+# Items: "MATERIAL[:Anzahl] [verzauberung=stufe ...] [potion=typ]"
+# Die ersten 9 Einträge landen in der Hotbar.
 kits:
   sword:
-    icon: IRON_SWORD
-    ruestung: [IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS]
-    offhand: SHIELD
-    items: [IRON_SWORD, "GOLDEN_APPLE:3", "COOKED_BEEF:16"]
-  bow:
-    icon: BOW
-    ruestung: [LEATHER_HELMET, LEATHER_CHESTPLATE, LEATHER_LEGGINGS, LEATHER_BOOTS]
-    items: [BOW, STONE_SWORD, "ARROW:32", "COOKED_BEEF:16"]
+    name: "Sword"
+    icon: DIAMOND_SWORD
+    ruestung: ["DIAMOND_HELMET protection=3 unbreaking=3", "DIAMOND_CHESTPLATE protection=3 unbreaking=3", "DIAMOND_LEGGINGS protection=3 unbreaking=3", "DIAMOND_BOOTS protection=3 unbreaking=3"]
+    items:
+      - "DIAMOND_SWORD unbreaking=3"
   axe:
+    name: "Axe"
     icon: DIAMOND_AXE
-    ruestung: [DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS]
-    offhand: SHIELD
-    items: [DIAMOND_AXE, CROSSBOW, "ARROW:8", "COOKED_BEEF:16"]
+    ruestung: ["DIAMOND_HELMET", "DIAMOND_CHESTPLATE", "DIAMOND_LEGGINGS", "DIAMOND_BOOTS"]
+    offhand: "SHIELD"
+    items:
+      - "DIAMOND_AXE"
+      - "DIAMOND_SWORD"
+      - "CROSSBOW"
+      - "BOW"
+      - "ARROW:6"
+  bow:
+    name: "Bow"
+    icon: BOW
+    ruestung: ["LEATHER_HELMET projectile_protection=2", "LEATHER_CHESTPLATE projectile_protection=2", "LEATHER_LEGGINGS projectile_protection=2", "LEATHER_BOOTS projectile_protection=2"]
+    items:
+      - "BOW power=3 punch=1 unbreaking=3"
+      - "STONE_SWORD"
+      - "ARROW:64"
+      - "COOKED_BEEF:16"
+  mace:
+    name: "Mace PvP"
+    icon: MACE
+    ruestung: ["NETHERITE_HELMET protection=4 unbreaking=3", "NETHERITE_CHESTPLATE protection=4 unbreaking=3", "NETHERITE_LEGGINGS protection=4 unbreaking=3", "NETHERITE_BOOTS protection=4 unbreaking=3 feather_falling=4"]
+    offhand: "SHIELD unbreaking=3"
+    items:
+      - "NETHERITE_SWORD sharpness=5 unbreaking=3"
+      - "MACE density=5 wind_burst=1 unbreaking=3"
+      - "MACE breach=4 unbreaking=3"
+      - "NETHERITE_AXE sharpness=5 unbreaking=3"
+      - "WIND_CHARGE:64"
+      - "ENDER_PEARL:16"
+      - "GOLDEN_APPLE:32"
+      - "TOTEM_OF_UNDYING:3"
+  nethpot:
+    name: "NethPot"
+    icon: NETHERITE_SWORD
+    ruestung: ["NETHERITE_HELMET protection=4 unbreaking=3", "NETHERITE_CHESTPLATE protection=4 unbreaking=3", "NETHERITE_LEGGINGS protection=4 unbreaking=3", "NETHERITE_BOOTS protection=4 unbreaking=3"]
+    offhand: "TOTEM_OF_UNDYING"
+    items:
+      - "NETHERITE_SWORD sharpness=5 fire_aspect=2 unbreaking=3"
+      - "GOLDEN_APPLE:64"
+      - "SPLASH_POTION potion=strong_strength"
+      - "SPLASH_POTION potion=strong_swiftness"
+      - "SPLASH_POTION:4 potion=strong_healing"
+      - "TOTEM_OF_UNDYING"
+      - "SPLASH_POTION:4 potion=strong_strength"
+      - "SPLASH_POTION:4 potion=strong_swiftness"
+      - "TOTEM_OF_UNDYING"
+      - "SPLASH_POTION:18 potion=strong_healing"
+  diapot:
+    name: "DiaPot"
+    icon: SPLASH_POTION
+    ruestung: ["DIAMOND_HELMET protection=4 unbreaking=3", "DIAMOND_CHESTPLATE protection=4 unbreaking=3", "DIAMOND_LEGGINGS protection=4 unbreaking=3", "DIAMOND_BOOTS protection=4 unbreaking=3"]
+    items:
+      - "DIAMOND_SWORD sharpness=5 unbreaking=3"
+      - "GOLDEN_CARROT:64"
+      - "SPLASH_POTION potion=strong_strength"
+      - "SPLASH_POTION potion=strong_swiftness"
+      - "SPLASH_POTION:5 potion=strong_healing"
+      - "SPLASH_POTION:2 potion=strong_strength"
+      - "SPLASH_POTION:2 potion=strong_swiftness"
+      - "SPLASH_POTION:23 potion=strong_healing"
+  smp:
+    name: "SMP"
+    icon: ENDER_PEARL
+    ruestung: ["NETHERITE_HELMET protection=4 unbreaking=3", "NETHERITE_CHESTPLATE protection=4 unbreaking=3", "NETHERITE_LEGGINGS protection=4 unbreaking=3", "NETHERITE_BOOTS protection=4 unbreaking=3"]
+    offhand: "SHIELD unbreaking=3"
+    items:
+      - "NETHERITE_SWORD sharpness=5 sweeping_edge=3 unbreaking=3"
+      - "NETHERITE_AXE sharpness=5 unbreaking=3"
+      - "NETHERITE_SWORD sharpness=5 knockback=1 unbreaking=3"
+      - "ENDER_PEARL:16"
+      - "GOLDEN_APPLE:64"
+      - "SPLASH_POTION potion=strong_strength"
+      - "SPLASH_POTION potion=strong_swiftness"
+      - "POTION potion=long_fire_resistance"
+      - "TOTEM_OF_UNDYING"
+      - "SPLASH_POTION:3 potion=strong_strength"
+      - "SPLASH_POTION:3 potion=strong_swiftness"
+  op:
+    name: "Netherite OP"
+    icon: ENCHANTED_GOLDEN_APPLE
+    ruestung: ["NETHERITE_HELMET protection=4 unbreaking=3", "NETHERITE_CHESTPLATE protection=4 unbreaking=3", "NETHERITE_LEGGINGS protection=4 unbreaking=3", "NETHERITE_BOOTS protection=4 unbreaking=3 feather_falling=4"]
+    offhand: "TOTEM_OF_UNDYING"
+    items:
+      - "NETHERITE_SWORD sharpness=5 fire_aspect=2 unbreaking=3"
+      - "NETHERITE_AXE sharpness=5 unbreaking=3"
+      - "BOW power=5 flame=1 unbreaking=3"
+      - "ENCHANTED_GOLDEN_APPLE:6"
+      - "GOLDEN_APPLE:32"
+      - "ENDER_PEARL:8"
+      - "ARROW:32"
+      - "TOTEM_OF_UNDYING:2"
