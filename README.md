@@ -1,34 +1,34 @@
 # QuickDuel
 
-**Kurzbeschreibung (Modriff):**  
-QuickDuel ist ein Bukkit/Paper Plugin für Minecraft, das Spielern ermöglicht, duellieren zu können mit individuellen Kits (z. B. Schwert, Bogen, Axt). Spieler fordern sich über den Befehl `/quickduel <Spieler> [Kit]`, akzeptieren oder ablehnen das Duell, und kämpfen mit vordefinierten Rüstungen und Items. Das Plugin verwaltet Duellzustände, Statistiken (Siege/Niederlagen) und sorgt für faire Spielerinteraktionen.
+**Short description (mod):**  
+QuickDuel is a Bukkit/Paper Minecraft plugin that lets players duel with customizable kits (e.g., sword, bow, axe). Players challenge each other via `/quickduel <player> [kit]`, accept or deny the duel, and fight with predefined armor and items. The plugin manages duel states, statistics (wins/losses), and ensures fair player interactions.
 
 ## Features
 
-- **Kits**: Schwert, Bogen, Axt (benutzerdefinierbare Items & Rüstung)
-- **Befehl**: `/quickduel <Spieler> [Kit]` (oder Aliase `qd`, `quckduel`)
-- **Duellmodus**: 5‑Sekunden‑Countdown → 5 Minuten Kampf → Ergebnis (Sieg/Niederlage/Unentschieden)
-- **Statistiken**: Siege und Niederlagen werden in `stats.yml` gespeichert
-- **Konfiguration**: Anpassbare Sekunden für Anfrage, Countdown, Duelldauer
+- **Kits**: Sword, bow, axe (customizable items & armor)
+- **Command**: `/quickduel <player> [kit]` (or aliases `qd`, `quckduel`)
+- **Duel mode**: 5-second countdown → 5-minute fight → result (win/loss/draw)
+- **Statistics**: Wins and losses stored in `stats.yml`
+- **Configuration**: Adjustable seconds for request, countdown, and duel duration
 
 ## Build & Run
 
-1. **Java‑Toolchain**: JDK 25 (oder höher) via Gradle‑Toolchain
-2. **Bauen**: `./gradlew build`
-3. **Plugin laden**: In ein Paper‑/Bukkit‑Server‑Verzeichnis kopieren (z. B. `plugins/QuickDuel.jar`)
-4. **Starten**: Server starten, Plugin automatisch aktivieren
+1. **Java toolchain**: JDK 25 (or higher) via Gradle toolchain
+2. **Build**: `./gradlew build`
+3. **Load plugin**: Copy to a Paper-/Bukkit-server directory (e.g., `plugins/QuickDuel.jar`)
+4. **Start**: Start the server, plugin activates automatically
 
-## Lizenz
+## License
 
-MIT – frei nutzbar, modifizierbar und weiterverbreitbar.
+MIT – free to use, modify, and redistribute.
 
 ---
 
-## CI/CD Workflow
+## CI/CD workflow
 
-Dieses Projekt nutzt GitHub Actions, um bei jedem Commit zu **main** automatisch:
+This project uses GitHub Actions to automatically run on every push to `main`:
 
-1. **Build**: Gradle‑Build (JDK 25) → JAR‑Datei erzeugen
-2. **Release**: Automatischer GitHub‑Release mit der JAR‑Datei (Version aus `build.gradle.kts`)
+1. **Build**: Gradle build (JDK 25) → generates JAR file
+2. **Release**: Automatic GitHub Release with the JAR file (version from `build.gradle.kts`)
 
-Der Release‑Tag lautet `v<Version>`, z. B. `v1.0.0`. Der Release‑Titel ist `QuickDuel v<Version>`.
+The release tag is `v<Version>`, e.g. `v1.0.0`. The release title is `QuickDuel v<Version>`.
