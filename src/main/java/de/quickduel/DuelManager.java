@@ -15,6 +15,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionType;
 import org.bukkit.util.Vector;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.ConfigurationSection;
@@ -37,6 +38,7 @@ final class DuelManager {
         Player winner;
         BukkitTask task;
         final Set<Projectile> projectiles = new HashSet<>();
+        String kit;
 
         Duel(Player a, Player b) {
             this.a = a;
@@ -50,6 +52,7 @@ final class DuelManager {
 
     private final QuickDuelPlugin plugin;
     private final Map<UUID, Duel> duels = new HashMap<>();
+    private final Map<UUID, Request> rematches = new HashMap<>(); // letzter Gegner + Kit
     private final Map<UUID, Long> fallSafe = new HashMap<>(); // nach Duellende kurz ohne Fallschaden
     private final Map<UUID, Request> requests = new HashMap<>(); // Schlüssel: Herausgeforderter
 
@@ -67,6 +70,7 @@ final class DuelManager {
 
     void request(Player from, Player to, String kit) {
         if (from.equals(to)) { msg(from, "Du kannst dich nicht selbst herausfordern.", NamedTextColor.RED); return; }
+        if (!acceptsRequests(to)) { msg(from, to.getName() + " nimmt gerade keine Anfragen an.", NamedTextColor.RED); return; }
         if (duel(from) != null || duel(to) != null) { msg(from, "Einer von euch ist schon im Duell.", NamedTextColor.RED); return; }
         Request old = requests.get(to.getUniqueId());
         if (old != null && old.expires() > System.currentTimeMillis()) {
@@ -77,11 +81,39 @@ final class DuelManager {
         requests.put(to.getUniqueId(), new Request(from.getUniqueId(), kit, System.currentTimeMillis() + seconds * 1000));
         msg(from, "Anfrage an " + to.getName() + " gesendet (" + kit + ").", NamedTextColor.GREEN);
         msg(to, from.getName() + " fordert dich heraus! Kit: " + kit, NamedTextColor.GOLD);
+        to.playSound(to.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
         to.sendMessage(Component.text("[ANNEHMEN]", NamedTextColor.GREEN)
                 .clickEvent(ClickEvent.runCommand("/quickduel accept"))
                 .append(Component.text("   "))
                 .append(Component.text("[ABLEHNEN]", NamedTextColor.RED)
                         .clickEvent(ClickEvent.runCommand("/quickduel deny"))));
+    }
+
+    private NamespacedKey toggleKey() { return new NamespacedKey(plugin, "keine-anfragen"); }
+
+    boolean acceptsRequests(Player p) {
+        return !p.getPersistentDataContainer().has(toggleKey());
+    }
+
+    void toggle(Player p) {
+        if (acceptsRequests(p)) {
+            p.getPersistentDataContainer().set(toggleKey(), PersistentDataType.BOOLEAN, true);
+            requests.remove(p.getUniqueId());
+            msg(p, "Duell-Anfragen sind jetzt aus.", NamedTextColor.RED);
+        } else {
+            p.getPersistentDataContainer().remove(toggleKey());
+            msg(p, "Duell-Anfragen sind jetzt an.", NamedTextColor.GREEN);
+        }
+    }
+
+    void rematch(Player p) {
+        Request last = rematches.get(p.getUniqueId());
+        Player opponent = last == null ? null : Bukkit.getPlayer(last.from());
+        if (opponent == null || !p.canSee(opponent)) { msg(p, "Kein Gegner für eine Revanche online.", NamedTextColor.RED); return; }
+        if (plugin.getConfig().getConfigurationSection("kits." + last.kit()) == null) { msg(p, "Das Kit gibt es nicht mehr.", NamedTextColor.RED); return; }
+        Request open = requests.get(p.getUniqueId());
+        if (open != null && open.from().equals(last.from()) && open.expires() > System.currentTimeMillis()) accept(p);
+        else request(p, opponent, last.kit());
     }
 
     void deny(Player p) {
@@ -118,6 +150,7 @@ final class DuelManager {
         }
 
         Duel d = new Duel(from, p);
+        d.kit = r.kit();
         duels.put(from.getUniqueId(), d);
         duels.put(p.getUniqueId(), d);
         prepare(from, kit);
@@ -236,6 +269,8 @@ final class DuelManager {
         duels.remove(d.b.getUniqueId());
         d.over = true;
         d.task.cancel();
+        rematches.put(d.a.getUniqueId(), new Request(d.b.getUniqueId(), d.kit, 0));
+        rematches.put(d.b.getUniqueId(), new Request(d.a.getUniqueId(), d.kit, 0));
         d.projectiles.forEach(Projectile::remove);
         for (Player p : List.of(d.a, d.b)) {
             p.hideBossBar(d.bar);
@@ -250,6 +285,8 @@ final class DuelManager {
                     Component.text(result, p.equals(winner) ? NamedTextColor.GREEN : NamedTextColor.RED),
                     Component.text(winner == null ? "Zeit abgelaufen oder abgebrochen" : winner.getName() + " hat gewonnen")));
             msg(p, winner == null ? "Unentschieden / abgebrochen." : winner.getName() + " hat gewonnen!", NamedTextColor.GOLD);
+            p.sendMessage(Component.text("[REVANCHE]", NamedTextColor.YELLOW)
+                    .clickEvent(ClickEvent.runCommand("/quickduel rematch")));
         }
         if (winner != null) addStats(winner, d.other(winner));
     }

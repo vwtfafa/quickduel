@@ -1,3 +1,9 @@
+## 1.2.0
+- /qd opens a player menu with all online players
+- Rematch button and /qd rematch
+- /qd toggle to block duel requests
+- Sound when you receive a request
+
 ## 1.1.0
 - New kits: Mace PvP, NethPot, DiaPot, SMP, Netherite OP
 - Sword, Axe and Bow reworked (existing configs keep their old versions)

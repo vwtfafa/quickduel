@@ -16,6 +16,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.*;
@@ -30,6 +31,14 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
         final Map<Integer, String> kits = new HashMap<>();
         Inventory inventory;
         Menu(UUID target) { this.target = target; }
+        @Override public Inventory getInventory() { return inventory; }
+    }
+
+    /** Spielerauswahl */
+    private static final class PlayerMenu implements InventoryHolder {
+        final Map<Integer, UUID> players = new HashMap<>();
+        int page;
+        Inventory inventory;
         @Override public Inventory getInventory() { return inventory; }
     }
 
@@ -72,12 +81,17 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
             sender.sendMessage("Nur für Spieler.");
             return true;
         }
-        if (args.length == 0) return false;
+        if (args.length == 0) {
+            openPlayers(p, 0);
+            return true;
+        }
         switch (args[0].toLowerCase()) {
             case "accept" -> duels.accept(p);
             case "deny" -> duels.deny(p);
             case "stats" -> duels.showStats(p);
             case "top" -> duels.showTop(p);
+            case "toggle" -> duels.toggle(p);
+            case "rematch" -> duels.rematch(p);
             case "leave" -> {
                 DuelManager.Duel d = duels.duel(p);
                 if (d != null) duels.end(d, d.other(p));
@@ -104,6 +118,72 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    private void openPlayers(Player p, int page) {
+        if (duels.duel(p) != null) return;
+        List<Player> others = Bukkit.getOnlinePlayers().stream()
+                .filter(o -> !o.equals(p) && p.canSee(o))
+                .map(o -> (Player) o)
+                .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        int pages = Math.max(1, (others.size() + 44) / 45);
+        PlayerMenu menu = new PlayerMenu();
+        menu.page = Math.max(0, Math.min(page, pages - 1));
+        menu.inventory = Bukkit.createInventory(menu, 54,
+                Component.text("Duell – Spieler " + (menu.page + 1) + "/" + pages));
+        int start = menu.page * 45;
+        for (int slot = 0; slot < 45 && start + slot < others.size(); slot++) {
+            Player other = others.get(start + slot);
+            String status = duels.duel(other) != null ? "Im Duell"
+                    : !duels.acceptsRequests(other) ? "Anfragen aus" : "Klicken zum Herausfordern";
+            ItemStack head = button(Material.PLAYER_HEAD, other.getName(), status);
+            SkullMeta meta = (SkullMeta) head.getItemMeta();
+            meta.setOwningPlayer(other);
+            head.setItemMeta(meta);
+            menu.players.put(slot, other.getUniqueId());
+            menu.inventory.setItem(slot, head);
+        }
+        if (others.isEmpty()) menu.inventory.setItem(22, button(Material.BARRIER, "Niemand sonst online", ""));
+        if (menu.page > 0) menu.inventory.setItem(45, button(Material.ARROW, "Zurück", ""));
+        menu.inventory.setItem(47, button(Material.BOOK, "Meine Statistik", ""));
+        menu.inventory.setItem(48, button(Material.GOLD_INGOT, "Bestenliste", ""));
+        menu.inventory.setItem(49, button(Material.CLOCK, "Aktualisieren", ""));
+        menu.inventory.setItem(50, button(Material.DIAMOND_SWORD, "Revanche", "Gegen den letzten Gegner"));
+        boolean on = duels.acceptsRequests(p);
+        menu.inventory.setItem(51, button(on ? Material.LIME_DYE : Material.GRAY_DYE,
+                on ? "Anfragen: AN" : "Anfragen: AUS", "Klicken zum Umschalten"));
+        if (menu.page < pages - 1) menu.inventory.setItem(53, button(Material.ARROW, "Weiter", ""));
+        p.openInventory(menu.inventory);
+    }
+
+    private ItemStack button(Material material, String name, String info) {
+        ItemStack stack = new ItemStack(material);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Component.text(name, NamedTextColor.GOLD));
+        if (!info.isEmpty()) meta.lore(List.of(Component.text(info, NamedTextColor.GRAY)));
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private void clickPlayers(Player p, PlayerMenu menu, int slot) {
+        UUID id = menu.players.get(slot);
+        if (id != null) {
+            Player target = Bukkit.getPlayer(id);
+            if (target == null || duels.duel(target) != null || !duels.acceptsRequests(target)) openPlayers(p, menu.page);
+            else openMenu(p, target);
+            return;
+        }
+        switch (slot) {
+            case 45 -> openPlayers(p, menu.page - 1);
+            case 47 -> { p.closeInventory(); duels.showStats(p); }
+            case 48 -> { p.closeInventory(); duels.showTop(p); }
+            case 49 -> openPlayers(p, menu.page);
+            case 50 -> { p.closeInventory(); duels.rematch(p); }
+            case 51 -> { duels.toggle(p); openPlayers(p, menu.page); }
+            case 53 -> openPlayers(p, menu.page + 1);
+            default -> { }
+        }
+    }
+
     private void openMenu(Player p, Player target) {
         if (duels.duel(p) != null) return;
         Menu menu = new Menu(target.getUniqueId());
@@ -124,6 +204,15 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
+        if (e.getView().getTopInventory().getHolder() instanceof PlayerMenu players) {
+            e.setCancelled(true);
+            int slot = e.getRawSlot();
+            if (slot >= 0 && slot < 54 && e.getWhoClicked() instanceof Player p) {
+                // Inventare erst im nächsten Tick wechseln
+                Bukkit.getScheduler().runTask(this, () -> clickPlayers(p, players, slot));
+            }
+            return;
+        }
         if (!(e.getView().getTopInventory().getHolder() instanceof Menu menu)) return;
         e.setCancelled(true);
         String kit = e.getRawSlot() < 27 ? menu.kits.get(e.getRawSlot()) : null;
@@ -137,14 +226,15 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
-        if (e.getView().getTopInventory().getHolder() instanceof Menu) e.setCancelled(true);
+        InventoryHolder holder = e.getView().getTopInventory().getHolder();
+        if (holder instanceof Menu || holder instanceof PlayerMenu) e.setCancelled(true);
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         Stream<String> options = Stream.empty();
         if (args.length == 1) {
-            options = Stream.concat(Stream.of("accept", "deny", "leave", "stats", "top"),
+            options = Stream.concat(Stream.of("accept", "deny", "leave", "stats", "top", "toggle", "rematch"),
                     Bukkit.getOnlinePlayers().stream()
                             .filter(o -> !(sender instanceof Player p) || p.canSee(o))
                             .map(Player::getName));
