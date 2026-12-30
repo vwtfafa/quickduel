@@ -2,6 +2,8 @@ package de.quickduel;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bstats.bukkit.Metrics;
+import org.bstats.charts.SimplePie;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -49,6 +51,11 @@ public final class QuickDuelPlugin extends JavaPlugin implements Listener {
         duels = new DuelManager(this);
         getServer().getPluginManager().registerEvents(new DuelListener(this, duels), this);
         getServer().getPluginManager().registerEvents(this, this);
+
+        int pluginId = 36381;
+        Metrics metrics = new Metrics(this, pluginId);
+        metrics.addCustomChart(new SimplePie("kit_count",
+                () -> String.valueOf(kits().size())));
     }
 
     @Override

@@ -19,9 +19,13 @@ QuickDuel is a Bukkit/Paper Minecraft plugin that lets players duel with customi
 3. **Load plugin**: Copy to a Paper-/Bukkit-server directory (e.g., `plugins/QuickDuel.jar`)
 4. **Start**: Start the server, plugin activates automatically
 
+## Metrics
+
+This plugin uses bStats (plugin ID `36381`) to collect anonymous usage statistics. You can opt out in `plugins/bStats/config.yml`.
+
 ## License
 
-MIT – free to use, modify, and redistribute.
+MIT - free to use, modify, and redistribute.
 
 ---
 

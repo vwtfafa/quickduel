@@ -1,3 +1,6 @@
+## 1.2.1
+- bStats metrics added (plugin ID 36381)
+
 ## 1.2.0
 - /qd opens a player menu with all online players
 - Rematch button and /qd rematch
